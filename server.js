@@ -12,7 +12,7 @@ app.use(cors());
 app.use(express.json());
 
 // --- [수정 2] 정적 파일 설정 ---
-// public 폴더 안의 index.html, style.css 등을 자동으로 읽어옵니다.
+// public 폴더 안의 index.html, style.css 등을 자동으로 읽기
 app.use(express.static(path.join(__dirname, "public")));
 
 // 1. DB 연결 (나중에 MongoDB Atlas 주소로 교체하세요)
@@ -95,7 +95,7 @@ app.post("/api/login", (req, res) => {
 });
 
 // --- [수정 3] 가장 안전한 메인 페이지 호출 방식 ---
-// 특정 주소가 없을 때 기본적으로 index.html을 보여줍니다.
+// 특정 주소가 없을 때 기본적으로 index.html.
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "public", "index.html"));
 });
