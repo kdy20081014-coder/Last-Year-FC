@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>LAST YEAR FC</title>
+    <style>
+        body { font-family: 'Apple SD Gothic Neo', sans-serif; text-align: center; background: #f4f7f6; margin: 0; }
+        .nav { background: #222; padding: 15px; position: sticky; top: 0; z-index: 1000; }
+        .nav button { color: white; background: none; border: 1px solid #555; padding: 8px 15px; cursor: pointer; margin: 5px; border-radius: 5px; }
+        
+        .header-banner {
+            background: linear-gradient(rgba(0,0,0,0.6), rgba(0,0,0,0.6)), url('team_photo.jpg');
+            background-size: cover; background-position: center 30%; color: white; padding: 60px 20px; border-radius: 0 0 30px 30px; margin-bottom: 20px;
+        }
+        
+        .container { background: white; max-width: 800px; margin: 0 auto 50px; padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .section { display: none; }
+        .active { display: block; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border-bottom: 1px solid #ddd; }
+        th { background: #eee; }
+        .admin-only { display: none; background: #fff3f3; padding: 15px; border-radius: 10px; margin-bottom: 20px; border: 1px dashed red; }
+        input, select { padding: 8px; margin: 5px; }
+        .btn-del { color: red; cursor: pointer; border: none; background: none; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+    <div class="nav">
+        <button onclick="showSection('stats')">평점 랭킹</button>
+        <button onclick="showSection('login')">관리자</button>
+    </div>
+
+    <div class="header-banner">
+        <h1>LAST YEAR FC</h1>
+        <p>우리 팀의 모든 기록과 평점을 한눈에</p>
+    </div>
+
+    <div class="container">
+        <div id="admin-panel" class="admin-only">
+            <h4>🛠 관리 센터</h4>
+            <button onclick="showSection('manage-players')">명단 관리</button>
+            <button onclick="showSection('add-match')">경기 입력</button>
+            <button onclick="showSection('delete-history')">기록 삭제</button>
+        </div>
+
+        <div id="stats" class="section active">
+            <h3>🏆 시즌 선수 통계</h3>
+            <table>
+                <thead>
+                    <tr><th>순위</th><th>이름</th><th>포지션</th><th>경기수</th><th>평점</th><th>골</th><th>어시</th></tr>
+                </thead>
+                <tbody id="stats-table"></tbody>
+            </table>
+        </div>
+
+        <div id="manage-players" class="section">
+            <h3>🏃 선수 명단 관리</h3>
+            <input id="p-name" placeholder="이름">
+            <select id="p-pos"><option value="FW">FW</option><option value="MF">MF</option><option value="DF">DF</option><option value="GK">GK</option></select>
+            <button onclick="addPlayer()">추가</button>
+            <div id="player-list-manage" style="margin-top:20px;"></div>
+        </div>
+
+        <div id="add-match" class="section">
+            <h3>⚽ 오늘 경기 기록 입력</h3>
+            <div id="match-inputs"></div>
+            <button onclick="saveMatch()" style="margin-top:20px; padding:10px 20px; background:blue; color:white; border:none; border-radius:5px;">경기 저장하기</button>
+        </div>
+
+        <div id="delete-history" class="section">
+            <h3>🗑 경기 기록 삭제</h3>
+            <div id="match-history-list"></div>
+        </div>
+
+        <div id="login" class="section">
+            <h3>Admin Login</h3>
+            <input id="admin-id" placeholder="ID"><br>
+            <input id="admin-pw" type="password" placeholder="PW"><br>
+            <button onclick="login()">로그인</button>
+        </div>
+    </div>
+
+    <script>
+        function showSection(id) {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id === 'stats') loadStats();
+            if(id === 'manage-players') loadPlayers();
+            if(id === 'add-match') loadMatchForm();
+            if(id === 'delete-history') loadHistory();
+        }
+
+        // --- 선수 관리 ---
+        async function loadPlayers() {
+            const res = await fetch('/api/players');
+            const data = await res.json();
+            document.getElementById('player-list-manage').innerHTML = data.map(p => `
+                <div style="padding:10px; border-bottom:1px solid #eee; display:flex; justify-content:space-between;">
+                    <span>${p.name} (${p.position})</span>
+                    <button class="btn-del" onclick="deletePlayer('${p._id}')">삭제</button>
+                </div>
+            `).join('');
+        }
+
+        async function addPlayer() {
+            const name = document.getElementById('p-name').value;
+            const position = document.getElementById('p-pos').value;
+            await fetch('/api/players', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ name, position })
+            });
+            document.getElementById('p-name').value = '';
+            loadPlayers();
+        }
+
+        async function deletePlayer(id) {
+            if(confirm("이 선수를 삭제하시겠습니까?")) {
+                await fetch(`/api/players/${id}`, { method: 'DELETE' });
+                loadPlayers();
+            }
+        }
+
+        // --- 경기 입력 ---
+        async function loadMatchForm() {
+            const res = await fetch('/api/players');
+            const data = await res.json();
+            document.getElementById('match-inputs').innerHTML = data.map(p => `
+                <div class="player-row" data-name="${p.name}" data-pos="${p.position}" style="margin:10px; padding:10px; border:1px solid #eee;">
+                    <strong>${p.name}</strong> 
+                    골: <input type="number" class="g" value="0" style="width:40px">
+                    어시: <input type="number" class="a" value="0" style="width:40px">
+                    ${p.position==='GK' ? '선방: <input type="number" class="s" value="0" style="width:40px">' : ''}
+                </div>
+            `).join('');
+        }
+
+        async function saveMatch() {
+            const players = [];
+            document.querySelectorAll('.player-row').forEach(row => {
+                players.push({
+                    name: row.dataset.name,
+                    position: row.dataset.pos,
+                    goals: Number(row.querySelector('.g').value),
+                    assists: Number(row.querySelector('.a').value),
+                    saves: row.querySelector('.s') ? Number(row.querySelector('.s').value) : 0
+                });
+            });
+            await fetch('/api/match', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ players })
+            });
+            alert("저장되었습니다!");
+            showSection('stats');
+        }
+
+        // --- 기록 삭제 ---
+        async function loadHistory() {
+            const res = await fetch('/api/matches');
+            const data = await res.json();
+            document.getElementById('match-history-list').innerHTML = data.map(m => `
+                <div style="padding:15px; border:1px solid #ddd; margin-bottom:10px; display:flex; justify-content:space-between;">
+                    <span>📅 ${m.date} (${m.players.length}명 참여)</span>
+                    <button onclick="deleteMatch('${m._id}')" style="background:red; color:white; border:none; border-radius:3px; cursor:pointer;">기록삭제</button>
+                </div>
+            `).join('');
+        }
+
+        async function deleteMatch(id) {
+            if(confirm("이 경기 기록을 삭제하시겠습니까? 평점이 즉시 재계산됩니다.")) {
+                await fetch(`/api/match/${id}`, { method: 'DELETE' });
+                loadHistory();
+            }
+        }
+
+        // --- 통계 로드 ---
+        async function loadStats() {
+            const res = await fetch('/api/stats');
+            const data = await res.json();
+            document.getElementById('stats-table').innerHTML = data.map((p, i) => `
+                <tr><td>${i+1}</td><td>${p.name}</td><td>${p.pos}</td><td>${p.count}</td><td><strong>${p.avg}</strong></td><td>${p.goals}</td><td>${p.assists}</td></tr>
+            `).join('');
+        }
+
+        // --- 로그인 ---
+        async function login() {
+            const id = document.getElementById('admin-id').value;
+            const pw = document.getElementById('admin-pw').value;
+            const res = await fetch('/api/login', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ id, pw })
+            });
+            const data = await res.json();
+            if(data.success) {
+                alert("관리자 인증 성공");
+                document.getElementById('admin-panel').style.display = 'block';
+                showSection('manage-players');
+            } else { alert("ID 또는 PW가 틀립니다."); }
+        }
+
+        window.onload = loadStats;
+    </script>
+</body>
+</html>
